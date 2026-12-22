@@ -91,6 +91,7 @@ _build:
     team=$(security find-certificate -a -Z -p -c "Apple Development" | awk -v h="$hash" '/^SHA-1 hash:/ {keep = ($3 == h); next} keep' | openssl x509 -noout -subject -nameopt multiline | awk '/organizationalUnitName/ {print $3}')
     [[ -n "$team" ]] || { echo "✗ could not read the team ID from the signing certificate"; exit 1; }
     git diff --quiet HEAD || { echo "✗ uncommitted changes in tracked files; commit or stash them so the build matches a reviewed commit"; exit 1; }
+    [[ -z "$(git status --porcelain --ignored -- Rectangle)" ]] || { echo "✗ untracked or ignored files in Rectangle/ would be compiled in; remove them so the build matches a reviewed commit"; exit 1; }
     ref=$(git describe --tags --always)
     log=$(mktemp); trap 'rm -f "$log"' EXIT
     run_quiet() {
@@ -100,8 +101,11 @@ _build:
     }
     run_quiet "building {{ app_name }}.app from $ref (Release, team $team)" \
         xcodebuild -project Rectangle.xcodeproj -scheme Rectangle -configuration Release -derivedDataPath "{{ derived }}" \
-        -onlyUsePackageVersionsFromResolvedFile CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY="Apple Development" DEVELOPMENT_TEAM="$team" build
+        -onlyUsePackageVersionsFromResolvedFile CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY="Apple Development" DEVELOPMENT_TEAM="$team" \
+        CODE_SIGN_INJECT_BASE_ENTITLEMENTS=NO build
     codesign --verify --deep --strict "{{ bundle }}"
+    ents=$(codesign -d --entitlements - --xml "{{ bundle }}" 2>/dev/null)
+    [[ "$ents" != *get-task-allow* ]] || { echo "✗ {{ app_name }}.app is signed with get-task-allow, so a debugger could attach and borrow its permissions"; exit 1; }
     echo "✓ built $(grep -m1 '^Authority=' < <(codesign -dvv "{{ bundle }}" 2>&1))"
 
 [private]
