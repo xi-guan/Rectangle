@@ -128,7 +128,7 @@ _archive:
     set -euo pipefail
     [[ -d "{{ app }}" ]] || exit 0
     ver=$(defaults read "{{ app }}/Contents/Info.plist" CFBundleShortVersionString)
-    stamp=$(stat -f '%Sm' -t '%Y%m%d-%H%M%S' "{{ app }}")
+    stamp=$(date '+%Y%m%d-%H%M%S')
     dest="{{ archive_dir }}/$ver-$stamp"
     mkdir -p "{{ archive_dir }}"
     mkdir "$dest"
